@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, ListChecks, RotateCcw, Search, Shuffle, Trophy, Volume2, X } from "lucide-react";
-import rawWords from "./assets/375cb421883f8352-words_1_1000.json";
+import rawWords from "./375cb421883f8352-words_1_1000.json";
 
 /* 1000 Words — هزار لفظ (1–1000)
    User's own list (words 1–500 + 501–1000): n = number, e = English, s = Sindhi.

@@ -1,5 +1,5 @@
 // JoJo English Words — offline cache (keeps the app working without internet)
-const CACHE = 'engwords-v1';
+const CACHE = 'engwords-v2';
 const PRECACHE = [
   './',
   './index.html',

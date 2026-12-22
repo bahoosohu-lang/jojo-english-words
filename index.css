@@ -1,0 +1,47 @@
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root{
+  --bg:#fff8e7;
+  --surface:#fffdf6;
+  --ink:#17301f;
+  --muted:#5c6f60;
+  --green:#0a7a4b;
+  --green-dark:#065c38;
+  --green-soft:#e2f4e7;
+  --marigold:#ffb703;
+  --coral:#ff6b4a;
+  --line:#e7dcc0;
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:"Baloo 2",system-ui,-apple-system,"Segoe UI",sans-serif}
+.sd{font-family:"Noto Naskh Arabic","Baloo 2",serif;line-height:1.9}
+.hero-pattern{
+  background:
+    radial-gradient(circle at 88% 12%, rgba(255,183,3,.55) 0 54px, transparent 55px),
+    radial-gradient(circle at 6% 96%, rgba(255,255,255,.16) 0 70px, transparent 71px),
+    radial-gradient(rgba(255,255,255,.14) 1.6px, transparent 1.7px),
+    linear-gradient(135deg,#0a7a4b 0%,#065c38 62%,#04402a 100%);
+  background-size:auto,auto,22px 22px,auto;
+}
+.word-row{transition:transform .15s ease, box-shadow .15s ease}
+.word-row:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(6,92,56,.10)}
+@keyframes pop{0%{transform:scale(.96);opacity:.4}100%{transform:scale(1);opacity:1}}
+.pop{animation:pop .25s ease both}
+@keyframes demoPop{0%{transform:scale(.6) translateY(40px);opacity:0}100%{transform:scale(1) translateY(0);opacity:1}}
+.demo-pop{animation:demoPop .5s cubic-bezier(.16,1,.3,1) both}
+@keyframes demoTwinkle{from{opacity:.5;transform:scale(.95)}to{opacity:1;transform:scale(1.05)}}
+.demo-twinkle{animation:demoTwinkle 1.6s infinite alternate}
+@keyframes demoSlide{from{opacity:0;transform:translateX(-30px)}to{opacity:1;transform:translateX(0)}}
+.demo-slide{animation:demoSlide .5s ease both}
+@keyframes demoPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+.demo-pulse{animation:demoPulse 1.4s infinite}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.floating-badge{animation:floaty 2.5s infinite ease-in-out}
+@media print{
+  .no-print{display:none !important}
+  body{background:#fff}
+  .word-row{break-inside:avoid;box-shadow:none !important}
+}

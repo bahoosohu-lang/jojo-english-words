@@ -8,7 +8,7 @@ import {
   BOOKLET_BASE_TOPIC_COUNT, BOOKLET_BASE_WORD_COUNT,
   BOOKLET_NEW_TOPIC_COUNT, BOOKLET_NEW_WORD_COUNT, BookletSection, CandidateDashboard, Chatroom, DemoPopup, SindhiSection,
   SINDHI_ITEM_COUNT, SINDHI_LESSON_COUNT,
-  api, listCollection,
+  api, listCollection, levelForClass,
   type Candidate, type ChatMessage, type NotificationItem, type Session, type TestRecord,
 } from "./sections";
 import { VerbFormsSection, VERBS } from "./verbs";
@@ -272,11 +272,15 @@ export default function App() {
     await api("records.replace", { collection: "candidates", id, value: { ...value, ...patch } });
     await reloadData();
   };
+  const setCandidatePassword = async (c: Candidate, password: string) => {
+    try { await updateCandidate(c, { password }); }
+    catch { setDataMsg("Password saved نه ٿي سگهيو. ٻيهر ڪوشش ڪريو."); }
+  };
   const toggleAdmission = async (c: Candidate) => {
     try {
       await updateCandidate(c, c.admitted
         ? { admitted: false }
-        : { admitted: true, unlockedDay: Math.max(1, c.unlockedDay || 0) });
+        : { admitted: true, unlockedDay: Math.max(1, c.unlockedDay || 0), course: levelForClass(c.cls) });
     } catch { setDataMsg("Admission status saved نه ٿي سگهيو. ٻيهر ڪوشش ڪريو."); }
   };
   const unlockNextTopic = async (topicIdx: number) => {
@@ -789,7 +793,7 @@ export default function App() {
         )}
 
         {view === "admin" && (
-          <AdminDashboard candidates={candidates} records={testRecords} notifications={notifications} onToggle={toggleCandidate} onDelete={deleteCandidate} onAdmissionToggle={toggleAdmission} onSendNotification={sendNotification} onDeleteNotification={deleteNotification} />
+          <AdminDashboard candidates={candidates} records={testRecords} notifications={notifications} onToggle={toggleCandidate} onDelete={deleteCandidate} onAdmissionToggle={toggleAdmission} onSetPassword={setCandidatePassword} onSendNotification={sendNotification} onDeleteNotification={deleteNotification} />
         )}
 
         {view === "profile" && (

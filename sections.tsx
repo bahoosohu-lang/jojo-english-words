@@ -15,7 +15,7 @@ export type Candidate = {
   id: string; name: string; father: string; dob: string; caste: string;
   cls: string; mobile: string; cnic4: string; avatar: string; color: string;
   status: "Active" | "Inactive"; joinDate: string;
-  admitted?: boolean; unlockedDay?: number;
+  admitted?: boolean; unlockedDay?: number; course?: number; password?: string;
 };
 export type NotificationItem = { id: string; text: string; date: string; time: string };
 export type TestRecord = {
@@ -48,6 +48,14 @@ export async function listCollection<T>(collection: string): Promise<T[]> {
 export const AVATARS = ["🎓", "📚", "⭐", "🌙", "🦁", "🌸", "🚀", "🏏", "🎨", "🦋", "🍎", "✏️"];
 export const AVATAR_COLORS = ["#0a7a4b", "#0891b2", "#7c3aed", "#db2777", "#ea580c", "#0369a1", "#65a30d", "#b45309"];
 export const CLASSES = ["KG", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12"];
+export const levelForClass = (cls: string): number => {
+  if (cls === "KG" || /^Class [1-3]$/.test(cls)) return 1;
+  if (/^Class [45]$/.test(cls)) return 2;
+  if (/^Class [678]$/.test(cls)) return 3;
+  if (/^Class (9|10)$/.test(cls)) return 4;
+  return 5;
+};
+export const LEVEL_LABELS = ["", "Level 1 · KG–Class 3", "Level 2 · Class 4–5", "Level 3 · Class 6–8", "Level 4 · Class 9–10", "Youngers · Class 11+"];
 
 export function Avatar({ avatar, color, name, size = 52 }: { avatar?: string; color?: string; name: string; size?: number }) {
   return (
@@ -164,6 +172,8 @@ export function AuthPanel(props: {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ name: "", father: "", dob: "", caste: "", cls: "KG", mobile: "", cnic4: "", avatar: "🎓", color: AVATAR_COLORS[0] });
+  const [pw, setPw] = useState("");
+  const [loginPw, setLoginPw] = useState("");
   const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
   const field = "w-full rounded-2xl bg-white px-4 py-3 font-semibold ring-1 ring-[var(--line)] outline-none focus:ring-2 focus:ring-[var(--green)]";
 
@@ -174,6 +184,7 @@ export function AuthPanel(props: {
     }
     if (!/^\d{4}$/.test(f.cnic4.trim())) { setMsg("CNIC جا صرف آخري 4 انگ لکو (مثال: 1234). پورو CNIC نه لکو."); return; }
     if (f.mobile.replace(/\D/g, "").length < 10) { setMsg("Mobile number صحيح لکو (گهٽ ۾ گهٽ 10 انگ)."); return; }
+    if (pw.trim().length < 4) { setMsg("Password گهٽ ۾ گهٽ 4 اکر جو رکو."); return; }
     if (props.candidates.some((c) => c.name.trim().toLowerCase() === f.name.trim().toLowerCase())) {
       setMsg("هي نالو اڳ ۾ موجود آهي. Candidate Login مان داخل ٿيو."); return;
     }
@@ -182,7 +193,7 @@ export function AuthPanel(props: {
       name: f.name.trim(), father: f.father.trim(), dob: f.dob, caste: f.caste.trim(),
       cls: f.cls, mobile: f.mobile.trim(), cnic4: f.cnic4.trim(), avatar: f.avatar,
       color: f.color, status: "Active", joinDate: new Date().toLocaleDateString("en-GB"),
-      admitted: false, unlockedDay: 0,
+      admitted: false, unlockedDay: 0, course: levelForClass(f.cls), password: pw.trim(),
     });
     setBusy(false);
     if (err) setMsg(err);
@@ -244,6 +255,11 @@ export function AuthPanel(props: {
                   {props.candidates.map((c) => <option key={c.id} value={c.id}>{c.avatar} {c.name} ({c.cls}) — {c.status}</option>)}
                 </select>
               </label>
+              {props.candidates.find((x) => x.id === loginId)?.password && (
+                <label className="mt-3 block font-extrabold">Password
+                  <input type="password" value={loginPw} onChange={(e) => setLoginPw(e.target.value)} placeholder="Password" className={`${field} mt-1`} />
+                </label>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 {props.candidates.slice(0, 12).map((c) => (
                   <button key={c.id} onClick={() => setLoginId(c.id)} className={`flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3 font-bold ring-1 transition ${loginId === c.id ? "bg-[var(--green-soft)] ring-[var(--green)]" : "bg-white ring-[var(--line)]"}`}>
@@ -255,6 +271,7 @@ export function AuthPanel(props: {
                 onClick={() => {
                   const c = props.candidates.find((x) => x.id === loginId);
                   if (!c) { setMsg("پهريان پنهنجو نالو چونڊيو."); return; }
+                  if (c.password && c.password !== loginPw) { setMsg("Password غلط آهي. ٻيهر ڪوشش ڪريو يا admin کان پڇو."); return; }
                   props.onLoginCandidate(c);
                 }}
                 className="mt-5 flex items-center gap-2 rounded-full bg-[var(--green)] px-8 py-3.5 text-lg font-extrabold text-white shadow transition active:scale-95">
@@ -277,6 +294,9 @@ export function AuthPanel(props: {
               <select value={f.cls} onChange={(e) => set("cls", e.target.value)} className={`${field} mt-1`}>
                 {CLASSES.map((c) => <option key={c}>{c}</option>)}
               </select>
+            </label>
+            <label className="font-extrabold sm:col-span-2">Password * <span className="text-red-600">(login لاءِ، گهٽ ۾ گهٽ 4 اکر)</span>
+              <input value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Password" className={`${field} mt-1`} />
             </label>
             <label className="font-extrabold">Mobile Number *<input inputMode="tel" value={f.mobile} onChange={(e) => set("mobile", e.target.value)} placeholder="03xx-xxxxxxx" className={`${field} mt-1`} /></label>
             <label className="font-extrabold sm:col-span-2">CNIC Last 4 Digits only * <span className="text-red-600">(full CNIC na likho)</span>
@@ -329,6 +349,7 @@ export function AdminDashboard(props: {
   candidates: Candidate[]; records: TestRecord[]; notifications: NotificationItem[];
   onToggle: (c: Candidate) => Promise<void>; onDelete: (c: Candidate) => Promise<void>;
   onAdmissionToggle: (c: Candidate) => Promise<void>;
+  onSetPassword: (c: Candidate, password: string) => Promise<void>;
   onSendNotification: (text: string) => Promise<string | null>;
   onDeleteNotification: (n: NotificationItem) => Promise<void>;
 }) {
@@ -338,6 +359,8 @@ export function AdminDashboard(props: {
   const [busyId, setBusyId] = useState("");
   const [notifText, setNotifText] = useState("");
   const [notifBusy, setNotifBusy] = useState(false);
+  const [pwId, setPwId] = useState("");
+  const [pwVal, setPwVal] = useState("");
   const [notifMsg, setNotifMsg] = useState<string | null>(null);
   const list = props.candidates.filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase()));
   const active = props.candidates.filter((c) => c.status === "Active").length;
@@ -380,6 +403,7 @@ export function AdminDashboard(props: {
                   <p className="text-sm font-bold text-[var(--muted)] [overflow-wrap:anywhere]">
                     Father: {c.father} · DOB: {c.dob} · Caste: {c.caste} · {c.cls}<br />
                     📱 {c.mobile} · CNIC ****{c.cnic4} · Joined {c.joinDate}<br />
+                    🎓 {LEVEL_LABELS[c.course || levelForClass(c.cls)]} · 🔑 Password: <b>{c.password || "not set"}</b><br />
                     {c.admitted ? "✅ Admitted · Fee Rs. 1,500 paid" : "⏳ Pending Admission · Fee Rs. 1,500"} · Topics unlocked {c.admitted ? Math.max(1, c.unlockedDay || 1) : 1}/{BOOKLET.length}
                   </p>
                 </div>
@@ -393,6 +417,13 @@ export function AdminDashboard(props: {
                   className={`rounded-full px-4 py-2 font-extrabold text-white shadow transition active:scale-95 disabled:opacity-50 ${c.admitted ? "bg-[#92400e]" : "bg-[#ea580c]"}`}>
                   {c.admitted ? "Un-admit" : "💰 Mark Paid & Admit"}
                 </button>
+                <button onClick={() => { setPwId(pwId === c.id ? "" : c.id); setPwVal(c.password || ""); }} className="rounded-full bg-white px-4 py-2 font-extrabold ring-1 ring-[var(--line)]">🔑 Password</button>
+                {pwId === c.id && (
+                  <span className="flex w-full items-center gap-2">
+                    <input value={pwVal} onChange={(e) => setPwVal(e.target.value)} className="min-w-0 flex-1 rounded-full bg-white px-4 py-2 font-bold ring-1 ring-[var(--line)]" />
+                    <button onClick={async () => { if (pwVal.trim().length < 4) return; await props.onSetPassword(c, pwVal.trim()); setPwId(""); }} className="rounded-full bg-[var(--green)] px-4 py-2 font-extrabold text-white">Save</button>
+                  </span>
+                )}
                 <button onClick={() => setOpenId(openId === c.id ? "" : c.id)} className="flex items-center gap-1 rounded-full bg-white px-4 py-2 font-extrabold ring-1 ring-[var(--line)]">
                   🗂️ View Proforma <ChevronDown size={16} className={openId === c.id ? "rotate-180 transition" : "transition"} />
                 </button>

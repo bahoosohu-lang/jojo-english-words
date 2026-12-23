@@ -3,10 +3,10 @@ import {createRoot} from 'react-dom/client'
 import App from './App'
 import './index.css'
 
-// Apps Script deploy ke baad jo URL mila, yahan paste karein
-const API_URL = 'PASTE_APPS_SCRIPT_URL_HERE'
+// STEP: Apps Script deploy ke baad jo URL mile (https://script.google.com/macros/s/.../exec) yahan paste karein
+const API_URL = 'https://script.google.com/macros/s/AKfycbxYhO_0BxNsi2DRNHBcHZKSINm9KCLdd6O6nk7jUYo2-hQyJnyJaTUDiCr2BzsnHldN/exec'
 
-// App mein "actions" par jo request jaati hai, use Apps Script par bhejta hai
+// App mein "actions" par jo request jaati hai, use Apps Script par redirect karta hai
 const nativeFetch = window.fetch.bind(window)
 window.fetch = ((input: any, init?: any) => {
   if (input === 'actions') {

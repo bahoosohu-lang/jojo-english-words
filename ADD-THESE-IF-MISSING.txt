@@ -1,0 +1,13 @@
+Agar GitHub par .gitignore ya .github/workflows/deploy.yml na dikhe to ye 2 files khud add karein.
+
+1) File name: .gitignore
+node_modules
+dist
+.DS_Store
+*.log
+.env
+.env.*
+
+2) File name: .github/workflows/deploy.yml
+(ye file repo/.github/workflows/deploy.yml folder ke andar hogi)
+Contents: jojo-repo/.github/workflows/deploy.yml wali file ka text copy karein.

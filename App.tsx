@@ -82,10 +82,14 @@ const LEVELS = [
 const levelOf = (n: number) => LEVELS[n - 1];
 
 // levels opened for this student; the owner sees all
-const OPEN: string[] | null = JSON.parse(sessionStorage.getItem("jw-levels") || "null");
-const closed = (n: number) => !!OPEN && !OPEN.includes("L" + n);
-const shut = (v: string) => !!OPEN && (["thousand", "verbs", "booklet", "sindhi"].includes(v) ? !OPEN.includes(v)
-  : ["words", "test", "daily"].includes(v) && !OPEN.some((k) => /^L\d$/.test(k)));
+// read on every call: the student signs in after this file has loaded
+const opened = (): string[] | null => {
+  const s = JSON.parse(sessionStorage.getItem("jw-session") || "null");
+  return s?.kind === "admin" ? null : JSON.parse(sessionStorage.getItem("jw-levels") || "[]");
+};
+const closed = (n: number) => { const o = opened(); return !!o && !o.includes("L" + n); };
+const shut = (v: string) => { const o = opened(); return !!o && (["thousand", "verbs", "booklet", "sindhi"].includes(v) ? !o.includes(v)
+  : ["words", "test", "daily"].includes(v) && !o.some((k) => /^L\d$/.test(k))); };
 type Entry = { en: string; sd: string; level: number; cat: string; topic: string; idx: number; set: number; day: number };
 
 const ENTRIES: Entry[] = (() => {

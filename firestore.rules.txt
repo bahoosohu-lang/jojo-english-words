@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner() { return request.auth != null && request.auth.token.email == 'owner@jojo-asf.com'; }
+    function same(k) { return request.resource.data.get(k, null) == resource.data.get(k, null); }
+
+    match /asf_accounts/{id} {
+      allow read: if owner() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if owner() || (request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.get('active', false) == false
+        && request.resource.data.get('fee', 'due') != 'paid');
+      allow update: if owner() || (request.auth != null && resource.data.uid == request.auth.uid
+        && same('uid') && same('active') && same('fee') && same('gone')
+        && request.resource.data.get('chat', []).size() >= resource.data.get('chat', []).size());
+      allow delete: if owner();
+    }
+    match /asf_meta/{id} {
+      allow read: if true;
+      allow write: if owner();
+    }
+
+    // Other apps: unchanged, still open
+    match /asf_candidates/{id} { allow read, write: if true; }
+    match /asi_accounts/{id} { allow read, write: if true; }
+    match /asi_meta/{id} { allow read, write: if true; }
+    match /settings/{id} { allow read, write: if true; }
+    match /messages/{id} { allow read, write: if true; }
+    match /sl_candidates/{id} { allow read, write: if true; }
+    match /sl_messages/{id} { allow read, write: if true; }
+    match /sl_settings/{id} { allow read, write: if true; }
+    match /engwords_candidates/{id} { allow read, write: if true; }
+    match /candidates/{id} { allow read, write: if true; }
+
+    // English Words
+    function sid() { return request.auth.token.email.split('@')[0]; }
+    function student() { return request.auth != null && request.auth.token.email.matches('.*@jojo-words[.]com'); }
+    function active() { return student() && get(/databases/$(database)/documents/words_candidates/$(sid())).data.value.status == 'Active'; }
+
+    match /words_candidates/{id} {
+      allow read: if owner() || (student() && sid() == id);
+      allow create, delete: if owner();
+      allow update: if owner() || (active() && sid() == id
+        && request.resource.data.value.status == resource.data.value.status
+        && request.resource.data.value.get('admitted', false) == resource.data.value.get('admitted', false));
+    }
+    match /words_testRecords/{id} {
+      allow read: if owner() || (active() && resource.data.value.candidateId == sid());
+      allow create: if owner() || (active() && request.resource.data.value.candidateId == sid());
+      allow update, delete: if owner();
+    }
+    match /words_chatMessages/{id} {
+      allow read, create: if owner() || active();
+      allow update, delete: if owner();
+    }
+    match /{col}/{id} {
+      allow read: if col.matches('words_.*') && !(col in ['words_candidates', 'words_testRecords', 'words_auth']) && (owner() || (active() && (!col.matches('words_fav_.*') || col == 'words_fav_' + sid())));
+      allow write: if col.matches('words_.*') && !(col in ['words_candidates', 'words_testRecords', 'words_chatMessages']) && (owner() || (active() && col == 'words_fav_' + sid()));
+    }
+  }
+}

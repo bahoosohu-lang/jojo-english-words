@@ -1,3 +1,4 @@
+import { signOut } from "./gate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, GraduationCap, Home,
@@ -8,7 +9,7 @@ import {
   BOOKLET_BASE_TOPIC_COUNT, BOOKLET_BASE_WORD_COUNT,
   BOOKLET_NEW_TOPIC_COUNT, BOOKLET_NEW_WORD_COUNT, BookletSection, CandidateDashboard, Chatroom, DemoPopup, SindhiSection,
   SINDHI_ITEM_COUNT, SINDHI_LESSON_COUNT,
-  api, listCollection, levelForClass,
+  api, listCollection,
   type Candidate, type ChatMessage, type NotificationItem, type Session, type TestRecord,
 } from "./sections";
 import { VerbFormsSection, VERBS } from "./verbs";
@@ -174,7 +175,7 @@ export default function App() {
   const [favBusy, setFavBusy] = useState<Set<string>>(new Set());
 
   // candidates / test records / chatroom (shared saved records, no secure accounts)
-  const [session, setSession] = useState<Session>(null);
+  const [session, setSession] = useState<Session>(() => JSON.parse(sessionStorage.getItem("jw-session") || "null"));
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [testRecords, setTestRecords] = useState<TestRecord[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -272,15 +273,11 @@ export default function App() {
     await api("records.replace", { collection: "candidates", id, value: { ...value, ...patch } });
     await reloadData();
   };
-  const setCandidatePassword = async (c: Candidate, password: string) => {
-    try { await updateCandidate(c, { password }); }
-    catch { setDataMsg("Password saved نه ٿي سگهيو. ٻيهر ڪوشش ڪريو."); }
-  };
   const toggleAdmission = async (c: Candidate) => {
     try {
       await updateCandidate(c, c.admitted
         ? { admitted: false }
-        : { admitted: true, unlockedDay: Math.max(1, c.unlockedDay || 0), course: levelForClass(c.cls) });
+        : { admitted: true, unlockedDay: Math.max(1, c.unlockedDay || 0) });
     } catch { setDataMsg("Admission status saved نه ٿي سگهيو. ٻيهر ڪوشش ڪريو."); }
   };
   const unlockNextTopic = async (topicIdx: number) => {
@@ -362,7 +359,7 @@ export default function App() {
       setChatMessages(await listCollection<ChatMessage>("chatMessages"));
     } catch { setDataMsg("Message delete نه ٿي سگهيو."); }
   };
-  const logout = () => { setSession(null); setDemoOpen(false); setView("home"); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const logout = () => { signOut(); setSession(null); setDemoOpen(false); setView("home"); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   const toggleFav = async (word: string) => {
     if (favBusy.has(word)) return;
@@ -784,8 +781,8 @@ export default function App() {
             candidates={candidates}
             session={session}
             current={currentCandidate}
-            onLoginCandidate={(c) => { setSession({ kind: "candidate", candidateId: c.id }); setView(c.status === "Inactive" ? "home" : "profile"); if (!c.admitted && c.status !== "Inactive") setDemoOpen(true); }}
-            onAdmin={() => { setSession({ kind: "admin" }); setView("admin"); }}
+            onLoginCandidate={signOut}
+            onAdmin={signOut}
             onSignup={signupCandidate}
             onLogout={logout}
             go={go}
@@ -793,7 +790,7 @@ export default function App() {
         )}
 
         {view === "admin" && (
-          <AdminDashboard candidates={candidates} records={testRecords} notifications={notifications} onToggle={toggleCandidate} onDelete={deleteCandidate} onAdmissionToggle={toggleAdmission} onSetPassword={setCandidatePassword} onSendNotification={sendNotification} onDeleteNotification={deleteNotification} />
+          <AdminDashboard candidates={candidates} records={testRecords} notifications={notifications} onToggle={toggleCandidate} onDelete={deleteCandidate} onAdmissionToggle={toggleAdmission} onSendNotification={sendNotification} onDeleteNotification={deleteNotification} />
         )}
 
         {view === "profile" && (

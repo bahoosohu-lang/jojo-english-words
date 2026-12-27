@@ -81,6 +81,11 @@ const LEVELS = [
 ];
 const levelOf = (n: number) => LEVELS[n - 1];
 
+// levels opened for this student; the owner sees all
+const OPEN: string[] | null = JSON.parse(sessionStorage.getItem("jw-levels") || "null");
+const closed = (n: number) => !!OPEN && !OPEN.includes("L" + n);
+const shut = (v: string) => !!OPEN && (["thousand", "verbs", "booklet", "sindhi"].includes(v) ? !OPEN.includes(v)
+  : ["words", "test", "daily"].includes(v) && !OPEN.some((k) => /^L\d$/.test(k)));
 type Entry = { en: string; sd: string; level: number; cat: string; topic: string; idx: number; set: number; day: number };
 
 const ENTRIES: Entry[] = (() => {
@@ -411,7 +416,7 @@ export default function App() {
 
   const pool = useMemo(() => {
     const q = query.trim().toLowerCase();
-    let list = ENTRIES;
+    let list = ENTRIES.filter((e) => !closed(e.level));
     if (q) list = list.filter((e) => e.en.toLowerCase().includes(q) || e.sd.includes(query.trim()));
     else {
       if (level) list = list.filter((e) => e.level === level);
@@ -521,7 +526,7 @@ export default function App() {
 
   /* ---------- test ---------- */
   const startTest = () => {
-    let scope = ENTRIES;
+    let scope = ENTRIES.filter((e) => !closed(e.level));
     if (testLevel) scope = scope.filter((e) => e.level === testLevel);
     if (testSet) scope = scope.filter((e) => e.set === testSet);
     const chosen = shuffle(scope).slice(0, Math.min(testCount, scope.length));
@@ -744,7 +749,7 @@ export default function App() {
             Words: {TOTAL.toLocaleString()} • 1000 Words: {THOUSAND_COUNT.toLocaleString()} • Booklet: {BOOKLET_WORDS.toLocaleString()} words / {BOOKLET_TOPICS} topics (Base {BOOKLET_BASE_ORIGINAL_COUNT.toLocaleString()} + <span className="sd" dir="rtl" lang="sd">نوان لفظ</span> NEW {BOOKLET_BASE_ADDED_COUNT.toLocaleString()} = {BOOKLET_BASE_WORD_COUNT.toLocaleString()}/{BOOKLET_BASE_TOPIC_COUNT} + Part 2/3 &amp; 21–112 {BOOKLET_NEW_WORD_COUNT.toLocaleString()}/{BOOKLET_NEW_TOPIC_COUNT})
           </p>
 
-          {view === "words" && (
+          {view === "words" && !shut("words") && (
             <label className="mt-5 flex items-center gap-2 rounded-2xl bg-white px-4 py-1 shadow-inner">
               <Search size={20} className="shrink-0 text-[var(--green)]" />
               <input
@@ -808,21 +813,22 @@ export default function App() {
           <Chatroom messages={chatMessages} session={session} current={currentCandidate} onSend={sendChat} onDelete={deleteChat} go={go} />
         )}
 
-        {view === "verbs" && (
+        {shut(view) && <p className="rounded-3xl bg-white p-6 text-center text-xl font-extrabold text-black">🔒 هي حصو بند آهي. آنر کان Active ڪرايو.</p>}
+        {view === "verbs" && !shut("verbs") && (
           <VerbFormsSection speak={speak} speaking={speaking} onSaveRecord={(topic, s, t) => void saveTestRecord(topic, s, t)} />
         )}
 
-        {view === "thousand" && (
+        {view === "thousand" && !shut("thousand") && (
           <ThousandWordsSection speak={speak} speaking={speaking} onSaveRecord={(topic, s, t) => void saveTestRecord(topic, s, t)} />
         )}
 
-        {view === "sindhi" && <SindhiSection />}
+        {view === "sindhi" && !shut("sindhi") && <SindhiSection />}
 
-        {view === "booklet" && (
+        {view === "booklet" && !shut("booklet") && (
           <BookletSection speak={speak} speakBoth={speakBoth} speaking={speaking} candidate={currentCandidate} isAdmin={session?.kind === "admin"} notifications={notifications} onSaveRecord={(topic, s, t) => void saveTestRecord(topic, s, t)} onPassTopic={(i) => void unlockNextTopic(i)} favs={favs} onToggleFav={(w) => void toggleFav(w)} />
         )}
 
-        {view === "words" && (
+        {view === "words" && !shut("words") && (
           <>
             <section className="mt-5 space-y-3" aria-label="Filters">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
@@ -837,7 +843,7 @@ export default function App() {
                 {LEVELS.map((l) => (
                   <button
                     key={l.n}
-                    onClick={() => { setLevel(l.n); resetPage(); }}
+                    disabled={closed(l.n)} title={closed(l.n) ? "🔒" : ""} onClick={() => { setLevel(l.n); resetPage(); }}
                     className="rounded-2xl px-2 py-2.5 text-center shadow-sm transition active:scale-95"
                     style={{ background: level === l.n ? l.color : "var(--surface)", color: level === l.n ? "#fff" : "var(--ink)", borderTop: `5px solid ${l.color}` }}
                   >
@@ -989,7 +995,7 @@ export default function App() {
           </>
         )}
 
-        {view === "test" && (
+        {view === "test" && !shut("test") && (
           <section className="mt-6">
             {!questions && (
               <div className="pop rounded-[1.75rem] bg-[var(--surface)] p-5 shadow-sm ring-1 ring-[var(--line)] sm:p-7">
@@ -999,8 +1005,8 @@ export default function App() {
                     All Levels<span className={`block text-xs font-bold ${testLevel === 0 ? "text-white/85" : "text-[var(--muted)]"}`}>{TOTAL.toLocaleString()} words</span>
                   </button>
                   {LEVELS.map((l) => (
-                    <button key={l.n} onClick={() => setTestLevel(l.n)} className="rounded-2xl px-2 py-2.5 font-extrabold shadow-sm transition active:scale-95" style={{ background: testLevel === l.n ? l.color : "#fff", color: testLevel === l.n ? "#fff" : "var(--ink)", borderTop: `5px solid ${l.color}` }}>
-                      {l.label}<span className={`block text-xs font-bold ${testLevel === l.n ? "text-white/85" : "text-[var(--muted)]"}`}>{l.sub} · {(counts.byLevel.get(l.n) ?? 0).toLocaleString()}</span>
+                    <button key={l.n} disabled={closed(l.n)} title={closed(l.n) ? "🔒" : ""} onClick={() => setTestLevel(l.n)} className="rounded-2xl px-2 py-2.5 font-extrabold shadow-sm transition active:scale-95" style={{ background: testLevel === l.n ? l.color : "#fff", color: testLevel === l.n ? "#fff" : "var(--ink)", borderTop: `5px solid ${l.color}` }}>
+                      {closed(l.n) ? "🔒 " : ""}{l.label}<span className={`block text-xs font-bold ${testLevel === l.n ? "text-white/85" : "text-[var(--muted)]"}`}>{l.sub} · {(counts.byLevel.get(l.n) ?? 0).toLocaleString()}</span>
                     </button>
                   ))}
                 </div>
@@ -1122,7 +1128,7 @@ export default function App() {
           </section>
         )}
 
-        {view === "daily" && (
+        {view === "daily" && !shut("daily") && (
           <section className="mt-6">
             <p className="text-lg font-bold text-[var(--muted)]">
               {TOTAL.toLocaleString()} special words · 50 words a day = {DAY_COUNT} days
@@ -1131,7 +1137,7 @@ export default function App() {
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {Array.from({ length: DAY_COUNT }, (_, d) => {
                 const start = d * 50;
-                const dayWords = ENTRIES.slice(start, start + 50);
+                const dayWords = ENTRIES.slice(start, start + 50).filter((e) => !closed(e.level));
                 const first = dayWords[0];
                 return (
                   <article key={d} className="rounded-[1.5rem] bg-[var(--surface)] p-5 shadow-sm ring-1 ring-[var(--line)]" style={{ borderTop: `6px solid ${levelOf(first.level).color}` }}>

@@ -39,10 +39,15 @@ service cloud.firestore {
 
     match /words_candidates/{id} {
       allow read: if owner() || (student() && sid() == id);
-      allow create, delete: if owner();
+      allow delete: if owner();
+      allow create: if owner() || (student() && sid() == id
+        && request.resource.data.value.status == 'Inactive'
+        && request.resource.data.value.admitted == false
+        && request.resource.data.value.open.size() == 0);
       allow update: if owner() || (active() && sid() == id
-        && request.resource.data.value.status == resource.data.value.status
-        && request.resource.data.value.get('admitted', false) == resource.data.value.get('admitted', false));
+        && request.resource.data.value.get('open', []).hasAll(resource.data.value.get('open', []))
+        && request.resource.data.value.get('open', []).size() <= resource.data.value.get('open', []).size() + 1
+        && request.resource.data.value.get('open', []).toSet().difference(resource.data.value.get('open', []).toSet()).hasOnly(['L2', 'L3', 'L4']));
     }
     match /words_testRecords/{id} {
       allow read: if owner() || (active() && resource.data.value.candidateId == sid());

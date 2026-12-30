@@ -94,15 +94,16 @@ const FIREBASE_CONFIG = {
   appId: "1:94938294367:web:28f9f18cd5ac6f95f953ea"
 };
 const CLOUD_ENABLED = !!(window.firebase && FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('PASTE'));
-let cloudDb = null;
+let cloudDb = null, fbAuth = null;   // alag session: baqi Jojo apps saan na milay
 const col = () => cloudDb.collection('engwords_candidates');
 const mail = m => m.replace(/[^0-9]/g,'') + '@words.jojo.app';
 function setSyncBadge(){}
 function cloudInit(){
   if(!window.firebase || !firebase.auth){ return; }
-  firebase.initializeApp(FIREBASE_CONFIG); cloudDb = firebase.firestore(); READY = true;
-  const begin = () => firebase.auth().onAuthStateChanged(onAuth);
-  try{ cloudDb.enablePersistence({synchronizeTabs:true}).then(begin, begin); }catch(e){ begin(); }
+  const fb = firebase.initializeApp(FIREBASE_CONFIG, 'jojo-words'); cloudDb = fb.firestore(); fbAuth = fb.auth(); READY = true;
+  try{ cloudDb.enablePersistence({synchronizeTabs:true}).catch(()=>{}); }catch(e){}
+  fbAuth.onAuthStateChanged(onAuth);
+  setTimeout(()=>{ if(VIEW.screen==='load') go('auth'); }, 8000);   // hameshah atkyal na rahay
 }
 async function onAuth(user){
   if(stopListen){ stopListen(); stopListen = null; }
@@ -114,7 +115,11 @@ async function onAuth(user){
     return go('admin');
   }
   stopListen = col().doc(user.uid).onSnapshot(d => {
-    if(!d.exists) return;
+    if(!d.exists){
+      // account aahe par record naahe: 8 second poi Sign In screen
+      setTimeout(()=>{ if(!ME && !ADMIN && fbAuth.currentUser && fbAuth.currentUser.uid===user.uid){ alert('Hin account jo record na milyo. Vari Sign Up ya Log In karyo.'); fbAuth.signOut(); } }, 8000);
+      return;
+    }
     ME = Object.assign({progress:{}, unlocked:[]}, d.data(), {id:user.uid});
     if(VIEW.screen==='auth' || VIEW.screen==='load') go('home'); else if(VIEW.screen!=='drill') render();
   }, () => alert('Data nathee khulyo. Rules check karyo.'));
@@ -136,22 +141,22 @@ async function doSignup(name, mobile, pass){
   if(!READY || !navigator.onLine) return alert('Internet ghurje.');
   if(!name || mobile.replace(/[^0-9]/g,'').length < 10 || pass.length < 6) return alert('Naalo, sahi mobile number ain 6 akhran jo password likho.');
   try{
-    const u = (await firebase.auth().createUserWithEmailAndPassword(mail(mobile), pass)).user;
+    const u = (await fbAuth.createUserWithEmailAndPassword(mail(mobile), pass)).user;
     await col().doc(u.uid).set({name, mobile, progress:{}, unlocked:[], joined:new Date().toISOString()});
   }catch(e){ alert(e.code==='auth/email-already-in-use' ? 'Hee number pehrin register aahe. Log In karyo.' : 'Account na thahyo. Vari koshish karyo.'); }
 }
 async function doLogin(mobile, pass){
   if(!READY) return alert('Internet ghurje.');
-  try{ await firebase.auth().signInWithEmailAndPassword(mail(mobile), pass); }catch(e){ alert('Number ya password ghalat aahe.'); }
+  try{ await fbAuth.signInWithEmailAndPassword(mail(mobile), pass); }catch(e){ alert('Number ya password ghalat aahe.'); }
 }
 async function doAdminLogin(email, pass){
   if(!READY) return alert('Internet ghurje.');
   try{
-    const u = (await firebase.auth().signInWithEmailAndPassword(email.trim(), pass)).user;
-    if(!(await cloudDb.collection('admins').doc(u.uid).get()).exists){ await firebase.auth().signOut(); alert('Hee owner account naahe.'); }
+    const u = (await fbAuth.signInWithEmailAndPassword(email.trim(), pass)).user;
+    if(!(await cloudDb.collection('admins').doc(u.uid).get()).exists){ await fbAuth.signOut(); alert('Hee owner account naahe.'); }
   }catch(e){ alert('Owner email ya password ghalat aahe.'); }
 }
-function logout(){ firebase.auth().signOut(); }
+function logout(){ fbAuth.signOut(); }
 function toggleLevel(id, lv){
   const st = STUDENTS.find(x => x.id===id), set = new Set(st.unlocked||[]);
   set.has(lv) ? set.delete(lv) : set.add(lv);

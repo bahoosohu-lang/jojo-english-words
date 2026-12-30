@@ -82,7 +82,8 @@ function saveJSON(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch
 const FREE_LEVELS = [GROUPS[0].id];   // bina unlock khulal part
 let ME = null, ADMIN = false, STUDENTS = [], READY = false, stopListen = null;
 function getCurrentAccount(){ return ME; }
-const isOpen = g => ADMIN || FREE_LEVELS.includes(g.id) || !!(ME && (ME.unlocked||[]).includes(g.id));
+const has = (a, x) => !!(a && (a.unlocked||[]).includes(x));
+const isOpen = g => ADMIN || FREE_LEVELS.includes(g.id) || (!has(ME,'_off') && has(ME, g.id));
 
 /* ---------------- Firebase cloud sync (same Jojo Tuition Center project, own collection) ---------------- */
 const FIREBASE_CONFIG = {
@@ -96,7 +97,11 @@ const FIREBASE_CONFIG = {
 const CLOUD_ENABLED = !!(window.firebase && FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('PASTE'));
 let cloudDb = null, fbAuth = null;   // alag session: baqi Jojo apps saan na milay
 const col = () => cloudDb.collection('engwords_candidates');
-const mail = m => m.replace(/[^0-9]/g,'') + '@words.jojo.app';
+const norm = n => String(n||'').trim().replace(/\s+/g,' ').toLowerCase();
+// Naalo + password (purani app waangur). Andar Firebase laae address paan thahe tho.
+async function mail(name){ const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(norm(name)));
+  return 'n-' + Array.from(new Uint8Array(h)).map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,40) + '@words.jojo.app'; }
+const pw = p => p + '#jojo';   // nandho password b hale
 function setSyncBadge(){}
 function cloudInit(){
   if(!window.firebase || !firebase.auth){ return; }
@@ -136,23 +141,26 @@ let VIEW = { screen:'auth' }; // screen: auth|home|chapters|flash|drill|admin
 function go(screen, extra){ VIEW = Object.assign({screen}, extra||{}); render(); }
 
 /* ---------------- auth ---------------- */
-async function doSignup(name, mobile, pass){
+async function doSignup(name, pass){
   name = (name||'').trim();
+  if(!name || !pass) return alert('Naalo ain password likho.');
   if(!READY || !navigator.onLine) return alert('Internet ghurje.');
-  if(!name || mobile.replace(/[^0-9]/g,'').length < 10 || pass.length < 6) return alert('Naalo, sahi mobile number ain 6 akhran jo password likho.');
   try{
-    const u = (await fbAuth.createUserWithEmailAndPassword(mail(mobile), pass)).user;
-    await col().doc(u.uid).set({name, mobile, progress:{}, unlocked:[], joined:new Date().toISOString()});
-  }catch(e){ alert(e.code==='auth/email-already-in-use' ? 'Hee number pehrin register aahe. Log In karyo.' : 'Account na thahyo. Vari koshish karyo.'); }
+    const u = (await fbAuth.createUserWithEmailAndPassword(await mail(name), pw(pass))).user;
+    await col().doc(u.uid).set({name, login:'name', progress:{}, unlocked:[], joined:new Date().toISOString()});
+  }catch(e){ alert(e.code==='auth/email-already-in-use' ? 'Hin naale jo account aahe. Sahi password saan Log In karyo.' : 'Account na thahyo. Vari koshish karyo.'); }
 }
-async function doLogin(mobile, pass){
+async function doLogin(name, pass){
+  if(!(name||'').trim() || !pass) return alert('Naalo ain password likho.');
   if(!READY) return alert('Internet ghurje.');
-  try{ await fbAuth.signInWithEmailAndPassword(mail(mobile), pass); }catch(e){ alert('Number ya password ghalat aahe.'); }
+  try{ await fbAuth.signInWithEmailAndPassword(await mail(name), pw(pass)); }
+  catch(e){ alert('Naalo ya password ghalat aahe. Pehryon dafo aahyo ta heth Create Account karyo (puraano naalo ain password hale saghe tho).'); }
 }
 async function doAdminLogin(email, pass){
   if(!READY) return alert('Internet ghurje.');
   try{
     const u = (await fbAuth.signInWithEmailAndPassword(email.trim(), pass)).user;
+    saveJSON('jojo_owner', email.trim());
     if(!(await cloudDb.collection('admins').doc(u.uid).get()).exists){ await fbAuth.signOut(); alert('Hee owner account naahe.'); }
   }catch(e){ alert('Owner email ya password ghalat aahe.'); }
 }
@@ -171,7 +179,7 @@ function recordDrillResult(gi, ci, score, total){
   const key = chapterKey(gi,ci);
   const prev = acc.progress[key] || {attempts:0, best:0};
   acc.progress[key] = { attempts: prev.attempts+1, best: Math.max(prev.best, score), total };
-  col().doc(acc.id).update({progress: acc.progress}).catch(()=>{});
+  col().doc(acc.id).update({progress: acc.progress, log: firebase.firestore.FieldValue.arrayUnion({k:key, s:score, t:total, d:Date.now()})}).catch(()=>{});
 }
 
 /* ---------------- drill (auto-next quiz) ---------------- */
@@ -229,13 +237,13 @@ function renderAuth(){
   return h`
     ${renderHeader('Pehrin Sign In karyo')}
     <div class="card"><h2>Log In</h2>
-      <input id="lm" type="tel" placeholder="Mobile number"/><input id="lp" type="password" placeholder="Password"/>
-      <button class="btn-gold" onclick="doLogin(${val('lm')}, ${val('lp')})">Log In</button></div>
+      <input id="ln" placeholder="Full name"/><input id="lp" type="password" placeholder="Password"/>
+      <button class="btn-gold" onclick="doLogin(${val('ln')}, ${val('lp')})">Log In</button></div>
     <details class="card"><summary>Nao student? Sign Up</summary>
-      <input id="sn" placeholder="Full name"/><input id="sm" type="tel" placeholder="Mobile number"/><input id="sp" type="password" placeholder="Password (6+)"/>
-      <button class="btn-gold" onclick="doSignup(${val('sn')}, ${val('sm')}, ${val('sp')})">Create Account</button></details>
+      <input id="sn" placeholder="Full name"/><input id="sp" type="password" placeholder="Password"/>
+      <button class="btn-gold" onclick="doSignup(${val('sn')}, ${val('sp')})">Create Account</button></details>
     <details class="card"><summary>Owner</summary>
-      <input id="ae" type="email" placeholder="Owner email"/><input id="ap" type="password" placeholder="Password"/>
+      <input id="ae" type="email" placeholder="Owner email" value="${escapeHtml(loadJSON('jojo_owner',''))}"/><input id="ap" type="password" placeholder="Password"/>
       <button class="btn-gold" onclick="doAdminLogin(${val('ae')}, ${val('ap')})">Owner Login</button></details>`;
 }
 function renderHome(){
@@ -247,7 +255,8 @@ function renderHome(){
       return `<div class="tile" style="margin-bottom:8px"><div class="row between"><div><div class="t">${escapeHtml(c.title)}</div><div class="s">${c.words.length} words${p?' · Best '+p.best+'/'+p.total:''}</div></div>
         <div class="row"><button class="btn-ghost btn-sm" onclick="openFlash(${gi},${ci})">Cards</button><button class="btn-gold btn-sm" onclick="startDrill(${gi},${ci})">Test</button></div></div></div>`;
     }).join('');
-  return renderHeader() + `<div class="strip">${strip}</div>` + body;
+  const bar = !ME ? '' : `<div class="row" style="margin-bottom:6px"><button class="btn-ghost btn-sm" onclick="go('chat'); openChat()">💬 Chat ${unread(ME,'s')?'('+unread(ME,'s')+')':''} · Test Records</button>${has(ME,'_off')?'<span class="pill">⛔ Inactive — sirf Part 1</span>':''}${has(ME,'_due')?'<span class="pill">Fee baqi</span>':''}</div>`;
+  return renderHeader() + bar + `<div class="strip">${strip}</div>` + body;
 }
 
 function renderFlash(){
@@ -317,11 +326,71 @@ function renderDrill(){
   `;
 }
 
+const esc = x => escapeHtml(String(x==null?'':x));
+const day = d => new Date(d).toLocaleDateString();
+const testName = k => { const [g,c] = k.split('_'); const G = GROUPS[g]; if(!G) return k; return c==='all' ? G.label+' — Part Test' : (G.chapters[c]||{title:k}).title; };
+const unread = (a, me) => Math.max(0, (a.chat||[]).filter(m=>m.f!==me).length - (a[me==='o'?'seenO':'seenS']||0));
+const student = () => STUDENTS.find(x => x.id===VIEW.id);
+function records(a){
+  const log = (a.log||[]).slice(-30).reverse().map(l => `<tr><td>${esc(testName(l.k))}</td><td>${l.s}/${l.t}</td><td>${day(l.d)}</td></tr>`).join('');
+  const best = Object.entries(a.progress||{}).map(([k,p]) => `<tr><td>${esc(testName(k))}</td><td>${p.best}/${p.total}</td><td>${p.attempts}</td></tr>`).join('');
+  return `<div class="card"><h3>Test Records</h3>${best ? `<table><tr><th>Test</th><th>Best</th><th>Koshishoon</th></tr>${best}</table>` : '<p class="muted">Haale ko test naahe.</p>'}
+    ${log ? `<h3 style="margin-top:12px">Taazaa Tests</h3><table><tr><th>Test</th><th>Score</th><th>Tareekh</th></tr>${log}</table>` : ''}</div>`;
+}
+function thread(a, me){
+  return `<div class="card"><h3>Chat</h3>${(a.chat||[]).slice(-50).map(m => `<div style="text-align:${m.f===me?'right':'left'};margin:6px 0"><span style="display:inline-block;padding:8px 12px;border-radius:12px;background:${m.f===me?'#1d5f3a':'var(--navycard)'}" dir="auto">${esc(m.t)}</span><div class="muted">${m.f==='o'?'Sir':'Student'} · ${day(m.d)}</div></div>`).join('') || '<p class="muted">Haale ko message naahe.</p>'}
+    <input id="cm" placeholder="Message likho…" maxlength="500" dir="auto"><button class="btn-gold" onclick="sendMsg()">Moklyo</button></div>`;
+}
+function sendMsg(){
+  const t = document.getElementById('cm').value.trim(); if(!t) return;
+  const id = ADMIN ? VIEW.id : ME.id;
+  document.getElementById('cm').value = '';
+  col().doc(id).update({chat: firebase.firestore.FieldValue.arrayUnion({f: ADMIN?'o':'s', t: t.slice(0,500), d: Date.now()})}).catch(() => alert('Message na wayo.'));
+}
+function openChat(){
+  const a = ADMIN ? student() : ME, me = ADMIN ? 'o' : 's';
+  col().doc(a.id).update({[ADMIN?'seenO':'seenS']: (a.chat||[]).filter(m=>m.f!==me).length}).catch(()=>{});
+}
+function setFlag(flag){
+  const set = new Set(student().unlocked||[]);
+  set.has(flag) ? set.delete(flag) : set.add(flag);
+  col().doc(VIEW.id).update({unlocked:[...set]}).catch(() => alert('Save na thiyo.'));
+}
+const oldTwin = a => STUDENTS.find(x => !x.login && !x.mobile && x.id!==a.id && norm(x.name)===norm(a.name));
+function mergeOld(){
+  const a = student(), o = oldTwin(a); if(!o || !confirm('Hin naale jo purano test record jodjay?')) return;
+  const p = Object.assign({}, a.progress);
+  Object.entries(o.progress||{}).forEach(([k,v]) => { const n = p[k]; p[k] = n ? {attempts:n.attempts+v.attempts, best:Math.max(n.best,v.best), total:v.total} : v; });
+  col().doc(a.id).update({progress:p}).then(() => col().doc(o.id).delete()).catch(() => alert('Record na juryo.'));
+}
+function removeStudent(){
+  if(!confirm('Hin student jo record hameshah laae mitaaijay?')) return;
+  col().doc(VIEW.id).delete().then(() => go('admin')).catch(() => alert('Delete na thiyo.'));
+}
 function renderAdmin(){
-  return renderHeader('Owner: part unlock karan laae number te dabayo') + (STUDENTS.length ? STUDENTS.map(a=>
-    `<div class="card"><strong>${escapeHtml(a.name)}</strong> <span class="muted">${escapeHtml(a.mobile||'purano record')} · Tests: ${Object.values(a.progress||{}).reduce((n,p)=>n+p.attempts,0)}</span>
-      <div class="row" style="margin-top:8px">${GROUPS.map((g,i)=> FREE_LEVELS.includes(g.id) ? '' : `<button class="btn-sm ${(a.unlocked||[]).includes(g.id)?'btn-gold':'btn-ghost'}" style="width:auto" title="${escapeHtml(g.label)}" onclick="toggleLevel('${a.id}','${g.id}')">${(a.unlocked||[]).includes(g.id)?'🔓':'🔒'} ${i+1}</button>`).join('')}</div></div>`).join('')
-    : '<div class="card">Haale ko student naahe.</div>');
+  const a = VIEW.id && student();
+  if(a){
+    const off = has(a,'_off'), due = has(a,'_due'), old = !a.login && !a.mobile;
+    return renderHeader('Student Record') + `<button class="btn-ghost btn-sm" onclick="go('admin')">&larr; Sabh Students</button>
+      <div class="card" style="margin-top:10px"><h2>${esc(a.name)}</h2><p class="muted">${old?'Purano record: hee student saago naalo ain password rakhi Create Account kare.':'Shaamil: '+day(a.joined)}</p>
+      ${old?'':`<div class="row"><button class="btn-sm" style="background:${off?'#7a2a2a':'#1d5f3a'};color:#fff" onclick="setFlag('_off')">${off?'⛔ Inactive':'✅ Active'}</button>
+        <button class="btn-sm" style="background:${due?'#8a6d1a':'#1d5f3a'};color:#fff" onclick="setFlag('_due')">${due?'Fee baqi':'Fee theek'}</button></div>
+      <h3 style="margin-top:12px">Parts (dabayo: khol / band)</h3>${GROUPS.map((g,i)=> FREE_LEVELS.includes(g.id)?'':`<button class="opt ${has(a,g.id)?'correct':''}" onclick="setFlag('${g.id}')">${has(a,g.id)?'🔓':'🔒'} ${i+1}. ${esc(g.label)}</button>`).join('')}`}
+      ${!old && oldTwin(a) ? '<button class="btn-gold" style="margin-top:10px" onclick="mergeOld()">Purano test record jodyo</button>' : ''}
+      </div>${records(a)}${old?'':thread(a,'o')}
+      <button class="btn-ghost" style="width:100%" onclick="removeStudent()">🗑 Record mitaayo</button>`;
+  }
+  const row = x => `<div class="tile" style="margin-bottom:8px" onclick="go('admin',{id:'${esc(x.id)}'}); openChatIfAny()"><div class="row between"><div class="t">${esc(x.name)}</div><span class="pill">${!(x.login||x.mobile)?'Purano':has(x,'_off')?'⛔ Inactive':'✅ Active'}</span></div>
+    <div class="s">${x.login||x.mobile?'':'login naahe · '}Tests: ${Object.values(x.progress||{}).reduce((n,p)=>n+p.attempts,0)}${has(x,'_due')?' · Fee baqi':''}${unread(x,'o')?' · 💬 '+unread(x,'o')+' nao':''}</div></div>`;
+  const now = STUDENTS.filter(x=>x.login||x.mobile), old = STUDENTS.filter(x=>!(x.login||x.mobile));
+  return renderHeader('Owner Dashboard') + `<div class="card"><strong>${now.length}</strong> students · <strong>${now.filter(x=>!has(x,'_off')).length}</strong> active</div>
+    <input placeholder="Naalo golhyo" oninput="const q=this.value.toLowerCase();document.querySelectorAll('.tile').forEach(t=>t.classList.toggle('hidden',!t.textContent.toLowerCase().includes(q)))">
+    ${now.map(row).join('') || '<div class="card">Haale ko nao student naahe.</div>'}
+    ${old.length ? `<details class="card"><summary>Purana records (${old.length})</summary>${old.map(row).join('')}</details>` : ''}`;
+}
+function openChatIfAny(){ const a = student(); if(a && unread(a,'o')) openChat(); }
+function renderChat(){
+  return renderHeader('Sir saan Chat') + `<button class="btn-ghost btn-sm" onclick="go('home')">&larr; Pichhe</button>` + thread(ME,'s') + records(ME);
 }
 
 function render(){
@@ -334,9 +403,12 @@ function render(){
     case 'flash': out = renderFlash(); break;
     case 'drill': out = renderDrill(); break;
     case 'admin': out = renderAdmin(); break;
+    case 'chat': out = renderChat(); break;
     default: out = VIEW.screen==='load' ? '<div class="card">Khulee rahyo aahe…</div>' : renderAuth();
   }
+  const typed = (document.getElementById('cm')||{}).value;
   el.innerHTML = out;
+  if(typed && document.getElementById('cm')) document.getElementById('cm').value = typed;
   setSyncBadge();
 }
 

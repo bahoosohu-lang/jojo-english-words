@@ -3,6 +3,7 @@ const CACHE = 'engwords-v2';
 const PRECACHE = [
   './',
   './index.html',
+  'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'
@@ -41,7 +42,8 @@ self.addEventListener('fetch', event => {
       const cache = await caches.open(CACHE);
       try {
         const res = await fetch(req);
-        if (res && res.ok) cache.put('./index.html', res.clone());
+        if (res && res.ok) cache.put('./index.html',
+  'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js', res.clone());
         return res;
       } catch (e) {
         return (await cache.match(req)) || (await cache.match('./index.html')) || (await cache.match('./'));
